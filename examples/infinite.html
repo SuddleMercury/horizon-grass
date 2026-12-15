@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Horizon Grass: endless terrain</title>
+<meta name="claude:search" content="Horizon Grass example with endless terrain from a height function: the camera flies forward forever over rolling hills, and the grass and height window follow it.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#b9c6cf;font:14px/1.4 system-ui,sans-serif;color:#eef1f3}
+#ui{position:fixed;left:12px;top:12px;background:rgba(16,19,22,.85);padding:10px 14px;border-radius:8px;max-width:calc(100% - 24px)}
+code{font-size:12px;color:#b8f15a}
+</style>
+</head>
+<body>
+<div id="ui"><b>Endless terrain from a height function</b><div id="st">Loading…</div>
+<div style="margin-top:4px;color:#9aa3ab;font-size:12px">The camera flies on forever; the height window moves with it. Source: <code>examples/infinite.html</code></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { HorizonGrass } from '../horizon-grass.js';
+{
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xb9c6cf); scene.fog = new THREE.FogExp2(0xb9c6cf, .0065);
+const camera = new THREE.PerspectiveCamera(70, 1, .1, 1500);
+scene.add(new THREE.HemisphereLight(0xdde8f0, 0x40502a, 1.2)); const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(50, 70, 40); scene.add(sun);
+
+// any height function works: here, endless rolling hills
+const heightAt = (x, z) => Math.sin(x * .021) * Math.cos(z * .017) * 16 + Math.sin(x * .007 + z * .005) * 22 + Math.sin(z * .043 + 2) * 4;
+
+const grass = HorizonGrass.create({ scene, camera, terrain: { heightAt }, preset: 'Dry savanna', maxDistance: 120,
+  lighting: { sunDirection: sun.position, sunColor: [1, .95, .85], ambient: [.45, .48, .44], fogColor: '#b9c6cf', fogDensity: .0065 } });
+
+// the terrain mesh follows the same window the grass uses
+const SIZE = grass.size, SEG = 160, geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); geo.rotateX(-Math.PI / 2);
+const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x6b6a35 })); scene.add(ground);
+function rebuildGround() { const p = geo.attributes.position, cx = grass.ox + SIZE / 2, cz = grass.oz + SIZE / 2;
+  ground.position.set(cx, 0, cz); for (let i = 0; i < p.count; i++) p.setY(i, heightAt(p.getX(i) + cx, p.getZ(i) + cz)); geo.computeVertexNormals(); p.needsUpdate = true; }
+rebuildGround(); grass.on('terrain', rebuildGround);
+
+const st = document.getElementById('st'); let km = 0;
+grass.on('stats', s => { st.textContent = `${(km / 1000).toFixed(2)} km travelled · ${Math.round(s.drawn).toLocaleString()} drawn · ${Math.round(s.hiddenByHills).toLocaleString()} behind hills`; });
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+let last = performance.now(), t = 0;
+const step = dt => { t += dt; const x = t * 9, z = Math.sin(t * .05) * 60; km += 9 * dt;
+  camera.position.set(x, heightAt(x, z) + 2.2, z); camera.lookAt(x + 20, heightAt(x + 20, z) + 1.5, z + Math.cos(t * .05) * 3); grass.update(dt); renderer.render(scene, camera); };
+renderer.setAnimationLoop(now => { const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt); });
+window.__step = (dt, n) => { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) step(dt); };
+}
+</script>
+</body>
+</html>

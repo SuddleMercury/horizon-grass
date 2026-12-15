@@ -1,0 +1,56 @@
+# Horizon Grass (horizon-grass.js), notes for AI coding assistants
+
+Horizon Grass is a three.js grass library: one ES module, depending only on `three` (r150 or later).
+
+## Setup
+
+    import { HorizonGrass, PRESETS, QUALITY } from './horizon-grass.js';
+    const grass = HorizonGrass.create({ scene, camera, terrain });
+
+- Call `grass.update(dt)` once per frame, before `renderer.render`.
+- `camera` is the camera whose view decides culling. Keep `camera.aspect` correct.
+
+## The `terrain` option
+
+Pick exactly one form:
+
+- A Mesh or Group (for example a glTF scene). Heights are rasterised from its triangles. Grass grows only where the mesh exists.
+- `{ heightAt: (x, z) => y }` for endless terrain. The height window follows the camera, and `grass.on('terrain', ...)` fires when it moves.
+- `{ heightAt, bounds: { minX, maxX, minZ, maxZ } }` for a fixed area.
+- `{ heights: Float32Array, resolution: N, size: metres, center: { x, z } }` for a raw heightmap.
+
+## Common tasks
+
+- **Change the look:** `grass.setPreset('Tall fescue')`, `grass.setType('billboard')`, `grass.set({ density: 30, height: 1, width: .05, stiffness: .4, maxDistance: 150 })`.
+- **Quality:** `grass.setQuality('Performance' | 'Balanced' | 'High' | 'Ultra')`.
+- **Wind:** `grass.setWind({ strength: 1.5, direction: 90, scale: 1.2, speed: 1.4 })`. Direction is in degrees.
+- **Match scene lighting:** `grass.setLighting({ sunDirection: light.position, sunColor: [1, .95, .9], ambient: [.45, .5, .45], fogColor: '#b9c6cf', fogDensity: .0055 })`. Colours can be a THREE.Color, a hex number, a '#rrggbb' string or an [r, g, b] array (linear).
+- **Player bends grass:** `grass.addInfluence(player, 1.2)`. The target can also be a Vector3 or `() => ({ x, z, radius })`.
+- **Tyre tracks:** `grass.addTrailSource(car, { radius: .7, offsets: [[-.9, 0], [.9, 0]] })`. Offsets are in the car's local space.
+- **Footprints:** `grass.stampTrail(x, z, .4)`. Recovery speed is set with `grass.set({ trailRecovery: 2 })`.
+- **Paths and clearings:** `grass.paint(x, z, { tool: 'erase', radius: 3, strength: 2 })`.
+  - Tools: grass, erase, taller, mow, flatten, color, uncolor.
+  - `strength` near 1 gives gentle strokes; 2–3 clears fully.
+- **Rule-based maps:** `grass.editMaps((x, z, g, c) => { if (grass.heightAt(x, z) < 0) g[0] = 0; })`.
+  - g = [density, height (.5 = normal), flattened, unused]
+  - c = [r, g, b, tint strength]
+  - All values are 0–1.
+- **Live maps:** `grass.setGrassMap(canvas | video | texture)` and `grass.setColorMap(...)`. Pass null to go back to the paintable maps.
+- **Hide objects behind hills or out of view:**
+  - `grass.addCullable(mesh)` for static objects.
+  - `grass.addCullable(car, { dynamic: true })` for moving ones.
+  - `grass.addCullableInstances(instancedMesh)` per instance.
+  - `grass.testSphere(x, y, z, r)` for custom systems. It returns 0 visible, 1 hills, 2 outside the view.
+- **Painting with the mouse:** `const p = grass.raycast(raycaster); if (p) grass.paint(p.x, p.z, { tool: 'color', color: '#d9b44a' });`
+- **Debug:** `grass.set({ showCulled: true })` draws culled blades red. `grass.on('stats', s => ...)` gives drawn, hiddenByHills, outsideView, horizonMs and objects counts.
+- **Second view, for example an overview camera:**
+  1. Call `grass.prepareRender({ debug: true, fog: false })`, then render.
+  2. Call `grass.prepareRender()` before rendering the main view.
+- **Save or load a look:** `grass.toJSON()`, then `grass.set(json)`.
+- **Clean up:** `grass.dispose()`.
+
+## Rules of thumb
+
+- Units are metres and Y is up.
+- After editing a terrain mesh, call `grass.rebuildTerrain(mesh)`.
+- Culling is conservative: it never removes something the camera can see. Only terrain occludes; your objects never hide grass.

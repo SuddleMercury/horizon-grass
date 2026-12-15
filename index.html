@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Horizon Grass</title>
+<meta name="claude:search" content="Horizon Grass is a real-time 3D grass system running in the browser with WebGL2, with terrain-horizon culling, blade and billboard grass, species presets, wind controls, grass that bends around vehicles, and a paint brush for grass and colour maps. The scene has rolling hills, trees, crates, boxes, ladders, a giant teddy bear, flocks of birds and trucks that leave trails in the grass. A debug view shows the terrain as a wireframe with only the visible grass drawn, beside the player's camera and live counts.">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16191c;--panel:rgba(18,21,24,.88);--ink:#eef1f3;--dim:#9aa3ab;--line:rgba(255,255,255,.1);--acc:#b8f15a;--warn:#ff5b47;--gold:#f2c14e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+h1,b{font-family:"Inter Tight",Inter,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#c.paint{cursor:crosshair}
+#hud{position:fixed;left:16px;top:16px;background:rgba(14,16,19,.82);border:1px solid var(--line);padding:10px 14px;border-radius:6px;font-weight:600;min-width:250px;pointer-events:none}
+#hud .t{display:flex;justify-content:space-between;gap:20px;font:700 15px "Inter Tight",sans-serif}
+#hud .t span{color:var(--acc)}#hud.off .t span{color:var(--warn)}
+#hud .n{display:flex;gap:18px;font-size:13px;margin-top:3px}#hud .n i{font-style:normal;color:var(--acc)}
+#inset{position:fixed;border:2px solid var(--gold);pointer-events:none;border-radius:2px}
+#inset div{position:absolute;left:-2px;right:-2px;top:100%;background:#15171a;color:var(--gold);font:700 11px "Inter Tight",sans-serif;padding:4px 8px;border:2px solid var(--gold);border-top:0}
+#load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:600 16px "Inter Tight",sans-serif;color:var(--dim)}
+</style>
+<canvas id="c"></canvas>
+<div id="load">Generating terrain…</div>
+<div id="hud"><div class="t">HORIZON CULLING <span id="hOn">ON</span></div><div class="n"><div><b id="hDrawn">0</b> drawn</div><div><i id="hSkip">0</i> <i>skipped</i></div></div></div>
+<div id="inset"><div id="insetLbl">PLAYER CAMERA</div></div>
+
+<style>
+#panel{position:fixed;left:16px;bottom:16px;width:350px;max-height:calc(100% - 110px);overflow:auto;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+#panel h1{font-size:20px;line-height:1.05;margin:0 0 2px}
+.sub{color:var(--dim);font-size:12.5px;margin-bottom:10px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;background:rgba(255,255,255,.06);padding:3px;border-radius:8px;margin-bottom:10px}
+.seg button{all:unset;text-align:center;padding:7px 2px;border-radius:6px;cursor:pointer;font-weight:600;color:var(--dim);font-size:13px}
+.seg button[aria-pressed=true]{background:#2a3038;color:var(--ink)}
+.seg button:focus-visible,.row input:focus-visible,.tg input:focus-visible+span,select:focus-visible,.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tab[hidden]{display:none}
+.tg{display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid var(--line);cursor:pointer}
+.tg input{position:absolute;opacity:0}
+.tg span{width:38px;height:22px;border-radius:11px;background:#3a4048;position:relative;flex:none;transition:.15s}
+.tg span::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#cfd5da;transition:.15s}
+.tg input:checked+span{background:var(--acc)}.tg input:checked+span::after{left:19px;background:#1a2208}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:14px}
+.row{padding:4px 0;border-top:1px solid var(--line)}
+.row label{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}.row label b{color:var(--ink);font-weight:600}
+.row input[type=range]{width:100%;accent-color:var(--acc);height:24px}
+select,.btn{font:600 13px Inter,sans-serif;color:var(--ink);background:#2a3038;border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:36px}
+select{width:100%;margin:6px 0}
+.btn{cursor:pointer}.btn[aria-pressed=true]{background:var(--acc);color:#1a2208;border-color:var(--acc)}
+.tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
+.note{color:var(--dim);font-size:12px;margin-top:6px}
+.stats{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#2a2f35;margin:6px 0 8px}
+.bar i{display:block;height:100%}
+.st{display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:12.5px;row-gap:2px}
+.st div:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.k{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.hd{display:flex;justify-content:space-between;align-items:flex-start}
+#fold{display:none}
+@media(max-width:700px){
+ #panel{left:8px;right:8px;bottom:8px;width:auto;max-height:50%}
+ #panel.min > :not(.hd){display:none}
+ #fold{display:block;all:unset;cursor:pointer;color:var(--dim);font-weight:600;padding:4px 8px}
+ #hud{left:8px;top:8px;min-width:0}
+}
+</style>
+<div id="panel">
+ <div class="hd"><div><h1>Horizon Grass</h1><div class="sub">horizon-grass.js 2.0 · WebGL2 · terrain-horizon culling</div></div><button id="fold" aria-label="Collapse panel">▾</button></div>
+ <div class="seg" role="group" aria-label="View"><button id="vDebug" aria-pressed="true">Debug view</button><button id="vPlayer" aria-pressed="false">Player view</button></div>
+ <div class="seg" role="tablist" aria-label="Settings" id="tabs"></div>
+
+ <div class="tab" data-tab="Culling">
+  <label class="tg">Horizon culling<input type="checkbox" id="tCull" checked><span></span></label>
+  <label class="tg">Show culled blades in red<input type="checkbox" id="tRed"><span></span></label>
+  <label class="tg">Autopilot<input type="checkbox" id="tAuto" checked><span></span></label>
+  <label for="quality" style="font-size:13px;color:var(--dim)">Quality</label>
+  <select id="quality"></select>
+  <div class="sl">
+   <div class="row"><label for="sRad">Grass radius <b id="oRad"></b></label><input type="range" id="sRad" min="40" max="160" step="5" value="120"></div>
+   <div class="row"><label for="sEye">Eye height <b id="oEye"></b></label><input type="range" id="sEye" min="1" max="30" step="0.5" value="1.8"></div>
+   <div class="row"><label for="sFov">Field of view <b id="oFov"></b></label><input type="range" id="sFov" min="50" max="100" step="1" value="75"></div>
+  </div>
+ </div>
+
+ <div class="tab" data-tab="Grass" hidden>
+  <div class="seg" role="group" aria-label="Grass type"><button id="gBlade" aria-pressed="true">Blades</button><button id="gBill" aria-pressed="false">Billboards</button></div>
+  <label for="preset" style="font-size:13px;color:var(--dim)">Preset</label>
+  <select id="preset"></select>
+  <div class="sl">
+   <div class="row"><label for="sDens">Density <b id="oDens"></b></label><input type="range" id="sDens" min="4" max="40" step="1" value="24"></div>
+   <div class="row"><label for="sH">Height <b id="oH"></b></label><input type="range" id="sH" min="0.3" max="1.6" step="0.05" value="0.85"></div>
+   <div class="row"><label for="sW">Blade width <b id="oW"></b></label><input type="range" id="sW" min="0.02" max="0.1" step="0.005" value="0.045"></div>
+   <div class="row"><label for="sStiff">Stiffness <b id="oStiff"></b></label><input type="range" id="sStiff" min="0.2" max="1" step="0.05" value="0.5"></div>
+  </div>
+  <label class="tg">Interaction (bends around vehicles, player)<input type="checkbox" id="tInter" checked><span></span></label>
+  <label class="tg">Dynamic trails (vehicles flatten grass)<input type="checkbox" id="tTrail" checked><span></span></label>
+  <label class="tg">Footstep trails (player)<input type="checkbox" id="tFeet" checked><span></span></label>
+  <div class="row"><label for="sRec">Trail recovery speed <b id="oRec"></b></label><input type="range" id="sRec" min="0.5" max="8" step="0.5" value="2"></div>
+ </div>
+
+ <div class="tab" data-tab="Wind" hidden>
+  <label for="mood" style="font-size:13px;color:var(--dim)">Mood (lighting, sky, fog and wind together)</label>
+  <select id="mood"></select>
+  <div class="sl">
+   <div class="row"><label for="sWind">Strength <b id="oWind"></b></label><input type="range" id="sWind" min="0" max="2" step="0.05" value="0.6"></div>
+   <div class="row"><label for="sWdir">Direction <b id="oWdir"></b></label><input type="range" id="sWdir" min="0" max="359" step="1" value="20"></div>
+   <div class="row"><label for="sWscale">Noise scale <b id="oWscale"></b></label><input type="range" id="sWscale" min="0.2" max="3" step="0.05" value="1"></div>
+   <div class="row"><label for="sWspeed">Speed <b id="oWspeed"></b></label><input type="range" id="sWspeed" min="0" max="3" step="0.05" value="1"></div>
+  </div>
+ </div>
+
+ <div class="tab" data-tab="Paint" hidden>
+  <label class="tg">Paint mode (drag on the terrain)<input type="checkbox" id="tPaint"><span></span></label>
+  <div class="tools" id="tools"></div>
+  <div class="sl">
+   <div class="row"><label for="sBrush">Brush size <b id="oBrush"></b></label><input type="range" id="sBrush" min="1" max="30" step="0.5" value="8"></div>
+   <div class="row"><label for="sBStr">Strength <b id="oBStr"></b></label><input type="range" id="sBStr" min="0.05" max="1" step="0.05" value="0.5"></div>
+  </div>
+  <div class="row"><label for="cPaint">Paint colour</label><input type="color" id="cPaint" value="#d9b44a" style="width:100%;height:36px;border:0;background:none"></div>
+  <button class="btn" id="resetMaps" style="width:100%;margin-top:6px">Reset grass and colour maps</button>
+  <div class="note">Grass map: density, height and trails. Colour map: tint by position. Both are textures you can paint here or drive from code.</div>
+ </div>
+
+ <div class="tab" data-tab="World" hidden>
+  <label class="tg">Trees<input type="checkbox" id="oTrees" checked><span></span></label>
+  <label class="tg">Crates, boxes and ladders<input type="checkbox" id="oProps" checked><span></span></label>
+  <label class="tg">Giant teddy bear<input type="checkbox" id="oBear" checked><span></span></label>
+  <label class="tg">Vehicles<input type="checkbox" id="oCars" checked><span></span></label>
+  <label class="tg">Birds<input type="checkbox" id="oBirds" checked><span></span></label>
+  <button class="btn" id="copyCfg" style="width:100%;margin-top:8px">Copy configuration as JSON</button>
+  <div class="note">Built on <b>horizon-grass.js</b>, a drop-in library. Examples: <a href="examples/basic.html" style="color:var(--acc)">grass on your own mesh</a> · <a href="examples/infinite.html" style="color:var(--acc)">endless terrain</a> · <a href="README.md" style="color:var(--acc)">API docs</a></div>
+  <div class="note">Vehicles are free downloads: trucks and motorcycle from Kenney's Starter Kit Racing (MIT); Cesium Milk Truck © 2017 Cesium, CC BY 4.0, from the Khronos glTF sample assets. Trees, props, bear and birds are generated in code.</div>
+ </div>
+
+ <div class="stats">
+  <div class="bar"><i id="bD" style="background:var(--acc)"></i><i id="bH" style="background:var(--warn)"></i><i id="bF" style="background:#5c6670"></i></div>
+  <div class="st">
+   <div><span class="k" style="background:var(--acc)"></span>Drawn</div><div id="sDrawn">–</div>
+   <div><span class="k" style="background:var(--warn)"></span>Hidden by hills</div><div id="sHor">–</div>
+   <div><span class="k" style="background:#5c6670"></span>Outside view</div><div id="sFr">–</div>
+   <div>In range</div><div id="sTot">–</div>
+   <div>Objects drawn / hills / outside view</div><div id="sObj">–</div>
+   <div>Horizon pass (CPU)</div><div id="sMs">–</div>
+   <div>Frame</div><div id="sFps">–</div>
+  </div>
+ </div>
+</div>
+
+<script src="models.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { HorizonGrass, PRESETS, QUALITY } from './horizon-grass.js';
+{
+const N=513, WORLD=640, CELL=WORLD/(N-1);
+const REC=/[?&]record/.test(location.search);
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+
+/* ================= the demo's own terrain: just a mesh. The library reads its heights from the triangles. ================= */
+function makeNoise(seed){
+  const p=new Uint8Array(512), a=[]; for(let i=0;i<256;i++) a[i]=i;
+  let s=seed; const rnd=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};
+  for(let i=255;i>0;i--){const j=(rnd()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];}
+  for(let i=0;i<512;i++) p[i]=a[i&255];
+  const g=(h,x,y)=>{const k=h&7,u=k<4?x:y,v=k<4?y:x;return((k&1)?-u:u)+((k&2)?-2*v:2*v);}, f=t=>t*t*t*(t*(t*6-15)+10);
+  return (x,y)=>{const X=Math.floor(x),Y=Math.floor(y);x-=X;y-=Y;const xi=X&255,yi=Y&255,u=f(x),v=f(y);
+    const aa=p[p[xi]+yi],ab=p[p[xi]+yi+1],ba=p[p[xi+1]+yi],bb=p[p[xi+1]+yi+1];
+    const l1=g(aa,x,y)+u*(g(ba,x-1,y)-g(aa,x,y)), l2=g(ab,x,y-1)+u*(g(bb,x-1,y-1)-g(ab,x,y-1)); return (l1+v*(l2-l1))*0.35;};
+}
+const nz=makeNoise(7), nz2=makeNoise(91), nz3=makeNoise(33);
+function terrainHeight(x,z){ let h=0,a=1,fq=1/150; for(let o=0;o<5;o++){h+=a*nz(x*fq,z*fq);a*=0.48;fq*=2.05;} const r=1-Math.abs(nz2(x/95,z/95)*1.6); return h*34+r*r*16; }
+const tg=new THREE.PlaneGeometry(WORLD,WORLD,N-1,N-1); tg.rotateX(-Math.PI/2);
+{ const pos=tg.attributes.position; for(let k=0;k<pos.count;k++) pos.setY(k,terrainHeight(pos.getX(k),pos.getZ(k))); tg.computeVertexNormals(); }
+
+/* ================= renderer, scene, cameras ================= */
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:REC});
+renderer.setPixelRatio(REC?1:Math.min(devicePixelRatio,1.5)); renderer.autoClear=false; renderer.outputColorSpace=THREE.SRGBColorSpace;
+const scene=new THREE.Scene();
+const playerCam=new THREE.PerspectiveCamera(75,16/9,0.1,1500), debugCam=new THREE.PerspectiveCamera(42,16/9,1,3000);
+const SKY=new THREE.Color(0xb9c6cf), FOG=new THREE.FogExp2(SKY,0.0055);
+const SUN=new THREE.Vector3(0.55,0.62,0.35).normalize();
+const hemi=new THREE.HemisphereLight(0xd6e4f0,0x4a5a2a,1.1); scene.add(hemi);
+const sunL=new THREE.DirectionalLight(0xfff2dd,2.0); sunL.position.copy(SUN).multiplyScalar(100); scene.add(sunL);
+
+/* ================= Horizon Grass: one call ================= */
+const terrainMesh=new THREE.Mesh(tg);   // material added below; the library only needs the geometry
+const grass=HorizonGrass.create({ scene, camera:playerCam, terrain:terrainMesh, preset:'Wild meadow', maxDistance:120 });
+const U=grass.uniforms, hAt=(x,z)=>grass.heightAt(x,z);
+
+/* sky + terrain shading (the demo's own) */
+const skyU={uSun:U.uSun,uSunCol:U.uSunCol,uSkyTop:{value:new THREE.Color()},uSkyHor:{value:new THREE.Color()}};
+const sky=new THREE.Mesh(new THREE.SphereGeometry(1200,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:skyU,
+  vertexShader:`varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader:`varying vec3 vD; uniform vec3 uSun,uSunCol,uSkyTop,uSkyHor; void main(){ float y=max(vD.y,0.); vec3 c=mix(uSkyHor,uSkyTop,pow(y,.6));
+    float sd=max(dot(vD,uSun),0.); c+=uSunCol*(pow(sd,300.)*1.5+.22*pow(sd,6.)); gl_FragColor=vec4(c,1.); }`}));
+sky.frustumCulled=false; sky.renderOrder=-10; scene.add(sky);
+terrainMesh.material=new THREE.ShaderMaterial({uniforms:U,
+  vertexShader:`varying vec3 vW; varying vec3 vN; void main(){ vW=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+  fragmentShader:`uniform float uDebug,uFog,uMapSize; uniform vec2 uMapOrigin; uniform vec3 uFogCol,uSun,uSunCol,uAmb; uniform sampler2D uGMap; varying vec3 vW; varying vec3 vN;
+  float gl(vec2 p,float s){ vec2 g=abs(fract(p/s-.5)-.5)/fwidth(p/s); return 1.-min(min(g.x,g.y),1.); }
+  void main(){ vec3 n=normalize(vN);
+   if(uDebug>.5){ float l=gl(vW.xz,8.); vec3 c=vec3(.15,.16,.19)*(.75+.25*n.y); gl_FragColor=vec4(mix(c,vec3(.62,.63,.68),l*.55),1.); return; }
+   float dens=texture2D(uGMap,(vW.xz-uMapOrigin)/uMapSize).r;
+   vec3 grassy=mix(vec3(.20,.24,.10),vec3(.30,.27,.17),smoothstep(.8,.6,n.y)); vec3 dirt=vec3(.42,.33,.22);
+   vec3 c=mix(dirt,grassy,smoothstep(.15,.6,dens))*(uAmb*.8+uSunCol*.85*max(dot(n,uSun),0.));
+   float f=1.-exp(-pow(distance(cameraPosition,vW)*uFog,2.)); gl_FragColor=vec4(mix(c,uFogCol,f),1.); }`});
+scene.add(terrainMesh);
+
+/* ================= route ================= */
+const autoPath=t=>{const a=t*0.025;return [Math.sin(a)*150+Math.sin(a*2.3+1)*35, Math.sin(a*1.6+0.7)*130+Math.cos(a*0.7)*30];};
+function pathFrame(t){ const [x,z]=autoPath(t),[x2,z2]=autoPath(t+0.5); const dx=x2-x,dz=z2-z,l=Math.hypot(dx,dz)||1; return {x,z,fx:dx/l,fz:dz/l,rx:-dz/l,rz:dx/l}; }
+const pathPts=[]; for(let t=0;t<900;t+=0.5){const [x,z]=autoPath(t);pathPts.push(x,z);}
+function nearPath(x,z,r){ for(let i=0;i<pathPts.length;i+=2){const dx=pathPts[i]-x,dz=pathPts[i+1]-z; if(dx*dx+dz*dz<r*r) return true;} return false; }
+const props=[];   // clearings under props, trees and the bear
+const pos=new THREE.Vector3(); let autoT=0, vehT=0, time=0;
+
+/* ================= world objects ================= */
+const world={trees:new THREE.Group(),props:new THREE.Group(),bear:new THREE.Group(),cars:new THREE.Group(),birds:new THREE.Group()};
+for(const g of Object.values(world)) scene.add(g);
+let seed=12345; const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+const lam=(c,o={})=>new THREE.MeshLambertMaterial(Object.assign({color:c},o));
+
+function canvasTex(draw,w=128,h=128){ const cv=document.createElement('canvas'); cv.width=w; cv.height=h; draw(cv.getContext('2d'),w,h); const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return t; }
+const crateTex=canvasTex((g,w,h)=>{ g.fillStyle='#a8743a'; g.fillRect(0,0,w,h);
+  g.strokeStyle='rgba(60,35,15,.55)'; g.lineWidth=2; for(let y=0;y<h;y+=21){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();}
+  g.fillStyle='#7a4e24'; g.fillRect(0,0,w,14); g.fillRect(0,h-14,w,14); g.fillRect(0,0,14,h); g.fillRect(w-14,0,14,h);
+  g.save(); g.translate(w/2,h/2); g.rotate(Math.PI/4); g.fillRect(-90,-7,180,14); g.restore();
+  g.fillStyle='#3a2a1a'; for(const [x,y] of [[7,7],[w-7,7],[7,h-7],[w-7,h-7]]){g.beginPath();g.arc(x,y,2.5,0,7);g.fill();} });
+const boxTex=canvasTex((g,w,h)=>{ g.fillStyle='#c9a26b'; g.fillRect(0,0,w,h); g.fillStyle='#e2cf9c'; g.fillRect(0,h*.42,w,h*.16);
+  g.fillStyle='#f4efe2'; g.fillRect(w*.12,h*.66,w*.36,h*.18); g.fillStyle='#6b6255'; for(let i=0;i<3;i++) g.fillRect(w*.15,h*(.69+i*.045),w*.28,2); });
+const barkMat=lam(0x6b4a2e,{flatShading:true}), leafMat=lam(0xffffff,{flatShading:true}), pineMat=lam(0xffffff,{flatShading:true});
+const swayChunk=`vec4 wq=modelMatrix*instanceMatrix*vec4(transformed,1.);
+  float hh=max(position.y-2.2,0.);
+  float gq=.5+.5*sin(dot(wq.xz,uWindDir)*.035*uWindScale-uTime*uWindSpeed*1.15);
+  wq.xz+=uWindDir*uWind*hh*(.035+.11*gq+.025*sin(uTime*uWindSpeed*3.1+wq.x*.37+wq.z*.21));
+  vec4 mvPosition=viewMatrix*wq; gl_Position=projectionMatrix*mvPosition;`;
+for(const m of [leafMat,pineMat]) m.onBeforeCompile=sh=>{ Object.assign(sh.uniforms,{uTime:U.uTime,uWind:U.uWind,uWindDir:U.uWindDir,uWindScale:U.uWindScale,uWindSpeed:U.uWindSpeed});
+  sh.vertexShader='uniform float uTime,uWind,uWindScale,uWindSpeed; uniform vec2 uWindDir;\n'+sh.vertexShader.replace('#include <project_vertex>',swayChunk); };
+const crateMat=new THREE.MeshLambertMaterial({map:crateTex}), boxMat=new THREE.MeshLambertMaterial({map:boxTex}), ladderMat=lam(0x8a6a44);
+
+// trees: two species, instanced
+const broadTrunk=new THREE.CylinderGeometry(.22,.38,3.4,6).translate(0,1.7,0);
+const broadLeaf=mergeGeometries([[0,4.6,0,2.2],[1.1,4.1,.4,1.6],[-1,4.3,-.5,1.7],[.2,5.6,-.3,1.5],[-.4,3.9,1,1.4]].map(([x,y,z,r])=>new THREE.IcosahedronGeometry(r,1).translate(x,y,z)));
+const pineTrunk=new THREE.CylinderGeometry(.15,.3,2.4,6).translate(0,1.2,0);
+const pineLeaf=mergeGeometries([[2.6,3.4,3.2],[2.1,3,4.8],[1.5,2.6,6.2],[.9,2,7.4]].map(([r,h,y])=>new THREE.ConeGeometry(r,h,8).translate(0,y,0)));
+const trees=[];
+for(let n=0;n<400&&trees.length<190;n++){ const x=(rnd()*2-1)*285, z=(rnd()*2-1)*285;
+  if(nearPath(x,z,9)) continue; let ok=true; for(let u=0;u<Math.PI*2;u+=0.02){ if(Math.hypot(Math.sin(u)*210-x,Math.sin(u*2+.5)*120-z)<6){ok=false;break;} } if(!ok) continue;
+  trees.push({x,z,pine:rnd()<.4,s:.8+rnd()*.8,r:rnd()*6.28}); props.push({x,z,r:1.6}); }
+function instanced(geo,mat,list,colorFn){ const m=new THREE.InstancedMesh(geo,mat,list.length); const o=new THREE.Object3D(), c=new THREE.Color();
+  list.forEach((t,i)=>{ o.position.set(t.x,hAt(t.x,t.z)-.2,t.z); o.rotation.set(0,t.r,0); o.scale.setScalar(t.s); o.updateMatrix(); m.setMatrixAt(i,o.matrix); if(colorFn){colorFn(c,t);m.setColorAt(i,c);} }); return m; }
+const broad=trees.filter(t=>!t.pine), pine=trees.filter(t=>t.pine);
+const treeMeshes=[instanced(broadTrunk,barkMat,broad),instanced(broadLeaf,leafMat,broad,(c)=>c.setHSL(.24+rnd()*.06,.45+rnd()*.15,.26+rnd()*.08)),
+  instanced(pineTrunk,barkMat,pine),instanced(pineLeaf,pineMat,pine,(c)=>c.setHSL(.33+rnd()*.05,.35,.18+rnd()*.06))];
+treeMeshes.forEach(m=>{ world.trees.add(m); grass.addCullableInstances(m); });
+
+// props: camps of crates, boxes and ladders next to the autopilot path
+const ladderGeo=mergeGeometries([new THREE.BoxGeometry(.08,3.6,.08).translate(-.27,1.8,0),new THREE.BoxGeometry(.08,3.6,.08).translate(.27,1.8,0),
+  ...Array.from({length:10},(_,i)=>new THREE.BoxGeometry(.54,.05,.06).translate(0,.3+i*.33,0))]);
+function camp(t,side){ const f=pathFrame(t), cx=f.x+f.rx*side, cz=f.z+f.rz*side; if(nearPath(cx,cz,Math.abs(side)-1)) return; props.push({x:cx,z:cz,r:5});
+  const base=hAt(cx,cz), yaw=Math.atan2(f.fx,f.fz);
+  const put=(mesh,lx,ly,lz,ry)=>{ const x=cx+Math.cos(yaw)*lx+Math.sin(yaw)*lz, z=cz-Math.sin(yaw)*lx+Math.cos(yaw)*lz; mesh.position.set(x,hAt(x,z)+ly,z); mesh.rotation.y=yaw+ry; world.props.add(mesh); return mesh; };
+  const cg=new THREE.BoxGeometry(1.2,1.2,1.2);
+  put(new THREE.Mesh(cg,crateMat),0,.6,0,.1); put(new THREE.Mesh(cg,crateMat),1.3,.6,.2,-.2); put(new THREE.Mesh(cg,crateMat),.6,1.8,.1,.35);
+  if(rnd()<.6) put(new THREE.Mesh(cg,crateMat),-1.4,.6,1,.5);
+  for(let i=0;i<3+(rnd()*3|0);i++){ const s=.5+rnd()*.4; put(new THREE.Mesh(new THREE.BoxGeometry(s*1.3,s,s),boxMat),-2.5+rnd()*5,s/2,-2.2-rnd()*1.5,rnd()*1.2); }
+  const lad=put(new THREE.Mesh(ladderGeo,ladderMat),.4,0,-1.05,0); lad.rotation.x=-.3; lad.position.y=base;
+}
+for(let k=0;k<14;k++) camp(18+k*45,(k%2?1:-1)*(12+rnd()*4));
+
+// giant teddy bear, sitting on a hill near the path
+{ const fur=lam(0x8b5a2b), light=lam(0xd8b48a), dark=lam(0x1f1410), bow=lam(0xc0392b);
+  const S=(r,mat,x,y,z,sx=1,sy=1,sz=1,rz=0)=>{ const m=new THREE.Mesh(new THREE.SphereGeometry(r,24,16),mat); m.position.set(x,y,z); m.scale.set(sx,sy,sz); m.rotation.z=rz; world.bear.add(m); };
+  S(4,fur,0,4.4,0,1,1.15,.9); S(2.8,light,0,4.2,1.9,1,1.1,.6); S(3,fur,0,10.3,0);
+  S(1.2,fur,-2.3,12.5,0); S(1.2,fur,2.3,12.5,0); S(.7,light,-2.3,12.5,.7,1,1,.5); S(.7,light,2.3,12.5,.7,1,1,.5);
+  S(1.3,light,0,9.6,2.6,1,.8,.8); S(.45,dark,0,10.1,3.65); S(.32,dark,-1.05,10.95,2.6); S(.32,dark,1.05,10.95,2.6);
+  S(1.3,fur,-4.1,5.8,.8,1,2.2,1,.5); S(1.3,fur,4.1,5.8,.8,1,2.2,1,-.5);
+  S(1.6,fur,-2.4,1.6,2.8,1,1,2); S(1.6,fur,2.4,1.6,2.8,1,1,2); S(1,light,-2.4,1.6,5.9,1,1,.3); S(1,light,2.4,1.6,5.9,1,1,.3);
+  for(const sx of [-1,1]){ const c=new THREE.Mesh(new THREE.ConeGeometry(.8,1.6,12),bow); c.rotation.z=sx*Math.PI/2; c.position.set(sx*.8,7.6,2.6); world.bear.add(c); }
+  const f=pathFrame(150), bx=f.x+f.rx*26, bz=f.z+f.rz*26; world.bear.position.set(bx,hAt(bx,bz)-.4,bz); world.bear.rotation.y=Math.atan2(f.x-bx,f.z-bz); world.bear.scale.setScalar(1.15); grass.addCullable(world.bear);
+  props.push({x:bx,z:bz,r:9}); }
+
+// birds: instanced low-poly gulls with flapping wings, three flocks
+const birdGeo=(()=>{ const g=new THREE.BufferGeometry(); const P=[0,0,.55, .12,0,0, 0,.08,-.5, -.12,0,0, .12,0,0, 1,0,-.15, 0,0,-.2, -.12,0,0, -1,0,-.15, 0,0,-.2];
+  const W=[0,0,0,0, .12,1,0, .12,1,0]; g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+  g.setAttribute('wing',new THREE.Float32BufferAttribute([0,0,0,0,.1,1,0,.1,1,0],1)); g.setIndex([0,1,2,0,2,3,4,5,6,7,6,8,6,5,4,8,6,7].slice(0,18)); return g; })();
+const BIRDS=54, birdPhase=new Float32Array(BIRDS).map(()=>rnd()*6.28);
+birdGeo.setAttribute('phase',new THREE.InstancedBufferAttribute(birdPhase,1));
+const birds=new THREE.InstancedMesh(birdGeo,new THREE.ShaderMaterial({uniforms:{uTime:U.uTime,uFog:U.uFog,uFogCol:U.uFogCol},side:THREE.DoubleSide,
+  vertexShader:`attribute float wing; attribute float phase; uniform float uTime; varying float vD;
+  void main(){ vec3 p=position; p.y+=sin(uTime*9.+phase)*.55*wing; vec4 w=modelMatrix*instanceMatrix*vec4(p,1.); vD=distance(cameraPosition,w.xyz); gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader:`uniform float uFog; uniform vec3 uFogCol; varying float vD; void main(){ float f=1.-exp(-pow(vD*uFog,2.)); gl_FragColor=vec4(mix(vec3(.78,.8,.82),uFogCol,f),1.); }`}),BIRDS);
+birds.frustumCulled=false; world.birds.add(birds);
+const flocks=[0,1,2].map(i=>({ang:i*2.1,r:55+i*18,h:30+i*9,sp:(i%2?-1:1)*(0.16+i*0.03),off:Array.from({length:18},()=>[(rnd()-.5)*14,(rnd()-.5)*5,(rnd()-.5)*14])}));
+const bo=new THREE.Object3D();
+let birdStat=[0,0,0];
+function updateBirds(dt,t){ let n=0; for(const f of flocks){ f.ang+=f.sp*dt; const cx=pos.x+Math.cos(f.ang)*f.r, cz=pos.z+Math.sin(f.ang)*f.r, cy=Math.max(hAt(cx,cz),pos.y)+f.h;
+  const hx=-Math.sin(f.ang)*Math.sign(f.sp), hz=Math.cos(f.ang)*Math.sign(f.sp);
+  f.off.forEach((o,i)=>{ const w=Math.sin(t*.7+i)*2; bo.position.set(cx+o[0]+w,cy+o[1]+Math.sin(t*1.3+i)*1.2,cz+o[2]);
+    bo.rotation.set(0,Math.atan2(hx,hz),-Math.sign(f.sp)*.35); bo.scale.setScalar(1.6); bo.updateMatrix(); birds.setMatrixAt(n++,bo.matrix); }); }
+  // cull birds with the library's sphere test, compacting the instances
+  const m4=new THREE.Matrix4(), v=new THREE.Vector3(); let k=0; birdStat=[0,0,0];
+  for(let i=0;i<n;i++){ birds.getMatrixAt(i,m4); v.setFromMatrixPosition(m4); const r=grass.testSphere(v.x,v.y,v.z,2); birdStat[r]++; if(r) continue; if(k!==i) birds.setMatrixAt(k,m4); k++; }
+  birds.count=k; birds.instanceMatrix.needsUpdate=true; }
+
+// vehicles: downloaded glTF models driving along the route, flattening grass
+const cars=[]; const loader=new GLTFLoader();
+const CARS=[{f:'models/CesiumMilkTruck.glb',lead:11,side:3.2,s:1.1,r:2.8,milk:true},{f:'models/vehicle-truck-red.glb',lead:26,side:-3.5,s:2.4,r:2.6},
+  {f:'models/vehicle-motorcycle.glb',lead:6,side:-1.5,s:2.2,r:1.4,weave:true},{f:'models/vehicle-truck-yellow.glb',lead:44,side:4,s:2.4,r:2.6},{f:'models/vehicle-truck-green.glb',lead:-60,side:-10,s:2.4,r:2.6,oncoming:true}];
+const b64=s=>{const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer;};
+const loadCar=(c,ok,fail)=>{ const key=c.f.replace(/^models\/|\.glb$/g,''); const M=window.HG_MODELS;
+  if(M&&M[key]) loader.parse(b64(M[key]),'models/',ok,fail); else loader.load(c.f,ok,undefined,fail); };
+const carsReady=Promise.all(CARS.map(c=>new Promise(res=>loadCar(c,g=>{
+  const holder=new THREE.Group(), m=g.scene; m.scale.setScalar(c.s);
+  if(c.milk){ m.rotation.y=c.rot??-Math.PI/2; } else m.rotation.y=Math.PI;   // Kenney models face -Z
+  holder.add(m); world.cars.add(holder);
+  const wheels=[]; m.traverse(o=>{ if(/^wheel/.test(o.name)) wheels.push(o); });
+  let mixer=null; if(g.animations.length){ mixer=new THREE.AnimationMixer(m); mixer.clipAction(g.animations[0]).play(); }
+  cars.push(Object.assign({holder,wheels,mixer,dist:0},c));
+  const tw=c.milk?1.0:.55*c.s; grass.addTrailSource(holder,{radius:.75,offsets:[[-tw,0],[tw,0]]});   // tyre tracks
+  grass.addInfluence(holder,c.r); grass.addCullable(holder,{dynamic:true}); res(); },()=>res()))));
+function updateCars(dt,vt){ cars.forEach((c,i)=>{ const p=c.oncoming? 120-vt*.9+c.lead : vt+c.lead;
+  const f=pathFrame(p), side=c.side+(c.weave?Math.sin(vt*.8)*1.5:0);
+  const x=f.x+f.rx*side, z=f.z+f.rz*side, dir=c.oncoming?-1:1, fx=f.fx*dir, fz=f.fz*dir;
+  const L=1.8*c.s/2.4*2, hf=hAt(x+fx*L,z+fz*L), hb=hAt(x-fx*L,z-fz*L), hl=hAt(x+fz*1.2,z-fx*1.2), hr=hAt(x-fz*1.2,z+fx*1.2);
+  c.holder.position.set(x,(hf+hb)/2,z); c.holder.rotation.set(-Math.atan2(hf-hb,2*L),Math.atan2(fx,fz),Math.atan2(hl-hr,2.4)*.6,'YXZ');
+  const sp=c.prev?Math.hypot(x-c.prev[0],z-c.prev[1]):0; c.prev=[x,z]; c.dist+=sp;
+  c.wheels.forEach(w=>w.rotation.x=c.dist/0.3/c.s*2.4/2.4); if(c.mixer) c.mixer.setTime(c.dist*0.6);
+  c.x=x; c.z=z;
+}); }
+
+/* blowing leaves: carried by the same wind */
+const LEAVES=260, leafPos=new Float32Array(LEAVES*3), leafSpin=new Float32Array(LEAVES);
+const leaves=new THREE.InstancedMesh(new THREE.PlaneGeometry(.14,.09),new THREE.MeshLambertMaterial({side:THREE.DoubleSide}),LEAVES); leaves.frustumCulled=false;
+{ const c=new THREE.Color(); for(let i=0;i<LEAVES;i++){ leafPos[i*3]=(rnd()-.5)*50; leafPos[i*3+1]=rnd()*6; leafPos[i*3+2]=(rnd()-.5)*50; leafSpin[i]=rnd()*6.28; c.setHSL(.06+rnd()*.18,.6,.32+rnd()*.15); leaves.setColorAt(i,c);} }
+world.leaves=leaves; scene.add(leaves);
+const lo=new THREE.Object3D();
+function updateLeaves(dt,t){ const w=S.wind*Math.min(S.wspeed,2), dx=Math.cos(S.wdir*Math.PI/180), dz=Math.sin(S.wdir*Math.PI/180);
+  for(let i=0;i<LEAVES;i++){ const k=i*3; let x=leafPos[k],y=leafPos[k+1],z=leafPos[k+2];
+    x+=(dx*w*5.5+Math.sin(t*1.3+i)*.8)*dt; z+=(dz*w*5.5+Math.cos(t*1.1+i*.7)*.8)*dt; y+=(Math.sin(t*2.+i)*.9-.25)*dt*(.4+w*.6);
+    if(x>25)x-=50; if(x<-25)x+=50; if(z>25)z-=50; if(z<-25)z+=50; if(y<0.1)y=4+Math.random()*3; if(y>8)y=.5;
+    leafPos[k]=x;leafPos[k+1]=y;leafPos[k+2]=z;
+    const wx=pos.x+x, wz=pos.z+z; lo.position.set(wx,hAt(wx,wz)+y,wz);
+    if(grass.testSphere(lo.position.x,lo.position.y,lo.position.z,.2)===2) lo.position.y=-9999; lo.rotation.set(t*3+leafSpin[i],t*2.2+i,t*1.7); lo.updateMatrix(); leaves.setMatrixAt(i,lo.matrix); }
+  leaves.instanceMatrix.needsUpdate=true; }
+
+/* ================= grass + colour maps, written through the library ================= */
+function demoMaps(){
+  grass.resetMaps();
+  grass.editMaps((x,z,g,c)=>{ g[1]=Math.max(.16,Math.min(1,.5+nz3(x/40,z/40)*.67)); const s=nz3(x/70+9,z/70-4); c[0]=.77;c[1]=.47;c[2]=.19;c[3]=Math.max(0,Math.min(1,(s-.12)*2.35)); });
+  for(let u=0;u<Math.PI*2;u+=0.004) grass.paint(Math.sin(u)*210,Math.sin(u*2+.5)*120,{tool:'erase',radius:3.4,strength:2.9});   // dirt road
+  for(const p of props){ grass.paint(p.x,p.z,{tool:'erase',radius:p.r,strength:2.4}); grass.paint(p.x,p.z,{tool:'mow',radius:p.r,strength:1.5}); }
+}
+world.props.children.forEach(m=>grass.addCullable(m));
+
+/* camera gizmo + brush ring */
+const gizmo=new THREE.Group(); scene.add(gizmo);
+const frLines=new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(48),3)),new THREE.LineBasicMaterial({color:0xf2c14e}));
+frLines.frustumCulled=false; gizmo.add(frLines);
+const body=new THREE.Group(); body.add(new THREE.Mesh(new THREE.BoxGeometry(3.2,2.2,4),new THREE.MeshBasicMaterial({color:0xf2c14e})));
+const lens=new THREE.Mesh(new THREE.ConeGeometry(1.4,2,4,1,true),new THREE.MeshBasicMaterial({color:0xd9a93a,side:THREE.DoubleSide})); lens.rotation.x=Math.PI/2; lens.position.z=-2.8; body.add(lens); gizmo.add(body);
+const brush=new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(64*3),3)),new THREE.LineBasicMaterial({color:0xffffff,depthTest:false}));
+brush.frustumCulled=false; brush.visible=false; brush.renderOrder=5; scene.add(brush);
+
+/* ================= moods (scene lighting is the app's job; the library just shades grass to match) ================= */
+const MOODS=[
+ {name:'Sunny day',sun:[.55,.62,.35],sunCol:[1,.97,.9],amb:[.45,.5,.45],top:'#5d8cc8',hor:'#bccad3',fog:'#b9c6cf',fogD:.0055,wind:.6,wspeed:1,wscale:1,hemi:1.1,sunI:2},
+ {name:'Golden hour',sun:[.85,.16,.3],sunCol:[1.25,.78,.45],amb:[.52,.42,.36],top:'#5a6fa8',hor:'#f2b77a',fog:'#e6b48c',fogD:.006,wind:.7,wspeed:1,wscale:1,hemi:.8,sunI:2.4},
+ {name:'Windy',sun:[.4,.55,.5],sunCol:[.95,.95,.92],amb:[.42,.46,.46],top:'#6b86a8',hor:'#c5ced4',fog:'#bfc8cf',fogD:.0062,wind:1.75,wspeed:1.6,wscale:1.25,hemi:1,sunI:1.7},
+ {name:'Calm',sun:[.5,.7,.3],sunCol:[1,.98,.92],amb:[.5,.53,.5],top:'#7aa2d2',hor:'#dfe6e8',fog:'#d6dde0',fogD:.0065,wind:.15,wspeed:.5,wscale:.8,hemi:1.2,sunI:1.8},
+ {name:'Moonlight',sun:[-.4,.45,.35],sunCol:[.42,.5,.75],amb:[.1,.13,.22],top:'#060b1c',hor:'#1d2a45',fog:'#1a2338',fogD:.0075,wind:.35,wspeed:.7,wscale:1,hemi:.35,sunI:.7},
+ {name:'Storm',sun:[.3,.7,.3],sunCol:[.55,.58,.62],amb:[.24,.27,.3],top:'#2b3138',hor:'#59626b',fog:'#4e575f',fogD:.0095,wind:2,wspeed:1.9,wscale:1.4,hemi:.6,sunI:.9},
+];
+const QNAMES=Object.keys(QUALITY);
+const S={view:'debug',cull:true,red:false,auto:true,type:'blade',preset:0,dens:24,rad:120,bh:.85,width:.045,stiff:.5,eye:1.8,fov:75,
+  wind:.6,wdir:20,wscale:1,wspeed:1,inter:true,trail:true,feet:true,recover:2,mood:0,quality:2,paint:false,tool:'grass',brush:8,bstr:.5,color:'#d9b44a',
+  trees:true,props:true,bear:true,cars:true,birds:true};
+
+/* ================= UI ================= */
+const TABS=['Culling','Grass','Wind','Paint','World'];
+$('tabs').innerHTML=TABS.map((t,i)=>`<button role="tab" data-t="${t}" aria-pressed="${i===0}">${t}</button>`).join('');
+const showTab=t=>{ document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t)); document.querySelectorAll('.tab').forEach(d=>d.hidden=d.dataset.tab!==t); };
+$('tabs').onclick=e=>{ if(e.target.dataset.t) showTab(e.target.dataset.t); };
+const sliders=[['sRad','rad','oRad',v=>v+' m'],['sEye','eye','oEye',v=>v.toFixed(1)+' m'],['sFov','fov','oFov',v=>v+'°'],['sDens','dens','oDens',v=>v+' /m²'],
+ ['sH','bh','oH',v=>v.toFixed(2)+' m'],['sW','width','oW',v=>(v*100).toFixed(1)+' cm'],['sStiff','stiff','oStiff',v=>v.toFixed(2)],['sWind','wind','oWind',v=>v.toFixed(2)],
+ ['sWdir','wdir','oWdir',v=>v+'°'],['sWscale','wscale','oWscale',v=>v.toFixed(2)],['sWspeed','wspeed','oWspeed',v=>v.toFixed(2)],['sBrush','brush','oBrush',v=>v+' m'],['sBStr','bstr','oBStr',v=>v.toFixed(2)],['sRec','recover','oRec',v=>v.toFixed(1)+'×']];
+const syncSliders=()=>sliders.forEach(([id,k,o,f])=>{ $(id).value=S[k]; $(o).textContent=f(+S[k]); });
+sliders.forEach(([id,k,o,f])=>$(id).addEventListener('input',e=>{S[k]=+e.target.value;$(o).textContent=f(S[k]);}));
+const toggles=[['tCull','cull'],['tRed','red'],['tAuto','auto'],['tInter','inter'],['tTrail','trail'],['tFeet','feet'],['tPaint','paint'],['oTrees','trees'],['oProps','props'],['oBear','bear'],['oCars','cars'],['oBirds','birds']];
+toggles.forEach(([id,k])=>$(id).addEventListener('change',e=>{ S[k]=e.target.checked; if(k==='auto'&&!S.auto){yaw=curYaw;pitch=curPitch;} if(k==='paint') canvas.classList.toggle('paint',S.paint); }));
+$('preset').innerHTML=PRESETS.map((p,i)=>`<option value="${i}">${p.name}</option>`).join('');
+$('mood').innerHTML=MOODS.map((m,i)=>`<option value="${i}">${m.name}</option>`).join('');
+$('quality').innerHTML=QNAMES.map((q,i)=>`<option value="${i}">${q}</option>`).join('');
+const readBack=()=>{ const o=grass.options; Object.assign(S,{dens:o.density,bh:o.height,width:o.width,stiff:o.stiffness,rad:o.maxDistance}); syncSliders(); };
+function applyPreset(i){ S.preset=i; $('preset').value=i; grass.setPreset(i); readBack(); }
+function applyQuality(i){ S.quality=i; $('quality').value=i; grass.setQuality(QNAMES[i]); readBack(); }
+let fogD=.0055;
+function applyMood(i){ const m=MOODS[i], L=THREE.LinearSRGBColorSpace; S.mood=i; $('mood').value=i;
+  SUN.set(...m.sun).normalize(); grass.setLighting({sunDirection:SUN,sunColor:m.sunCol,ambient:m.amb,fogColor:m.fog,fogDensity:m.fogD});
+  skyU.uSkyTop.value.setStyle(m.top,L); skyU.uSkyHor.value.setStyle(m.hor,L); FOG.color.setStyle(m.fog); SKY.setStyle(m.fog); FOG.density=fogD=m.fogD;
+  sunL.position.copy(SUN).multiplyScalar(100); sunL.color.setRGB(...m.sunCol.map(v=>Math.min(v,1))); sunL.intensity=m.sunI; hemi.intensity=m.hemi;
+  Object.assign(S,{wind:m.wind,wspeed:m.wspeed,wscale:m.wscale}); syncSliders(); }
+$('preset').onchange=e=>applyPreset(+e.target.value);
+$('mood').onchange=e=>applyMood(+e.target.value);
+$('quality').onchange=e=>applyQuality(+e.target.value);
+const setType=t=>{ S.type=t; $('gBlade').setAttribute('aria-pressed',t==='blade'); $('gBill').setAttribute('aria-pressed',t==='billboard'); };
+$('gBlade').onclick=()=>setType('blade'); $('gBill').onclick=()=>setType('billboard');
+const TOOLS=[['grass','Add grass'],['erase','Erase'],['taller','Taller'],['mow','Mow'],['color','Colour'],['uncolor','Clear colour']];
+$('tools').innerHTML=TOOLS.map(([k,n])=>`<button class="btn" data-k="${k}" aria-pressed="${k===S.tool}">${n}</button>`).join('');
+$('tools').onclick=e=>{ const k=e.target.dataset.k; if(!k) return; S.tool=k; document.querySelectorAll('#tools .btn').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k)); if(!S.paint){S.paint=true;$('tPaint').checked=true;canvas.classList.add('paint');} };
+$('cPaint').oninput=e=>S.color=e.target.value;
+$('resetMaps').onclick=()=>demoMaps();
+$('copyCfg').onclick=async()=>{ try{ await navigator.clipboard.writeText(JSON.stringify(grass.toJSON(),null,2)); $('copyCfg').textContent='Copied'; }catch(e){ $('copyCfg').textContent='Copy blocked by the browser'; } setTimeout(()=>$('copyCfg').textContent='Copy configuration as JSON',1600); };
+const setView=v=>{ S.view=v; $('vDebug').setAttribute('aria-pressed',v==='debug'); $('vPlayer').setAttribute('aria-pressed',v==='player'); $('insetLbl').textContent=v==='debug'?'PLAYER CAMERA':'DEBUG VIEW'; };
+$('vDebug').onclick=()=>setView('debug'); $('vPlayer').onclick=()=>setView('player');
+$('fold').onclick=()=>{ const p=$('panel'); p.classList.toggle('min'); $('fold').textContent=p.classList.contains('min')?'▴':'▾'; };
+
+/* ================= painting ================= */
+const ray=new THREE.Raycaster(), ndc=new THREE.Vector2(); let hit=null;
+function pickTerrain(cx,cy){ const cam=S.view==='debug'?debugCam:playerCam; cam.aspect=W/H; cam.updateProjectionMatrix(); ndc.set(cx/W*2-1,-(cy/H)*2+1); ray.setFromCamera(ndc,cam); hit=grass.raycast(ray); return !!hit; }
+const paintAt=(x,z)=>grass.paint(x,z,{tool:S.tool,radius:S.brush,strength:S.bstr,color:S.color});
+function drawBrush(x,z){ const a=brush.geometry.attributes.position.array; for(let i=0;i<64;i++){ const t=i/64*Math.PI*2, px=x+Math.cos(t)*S.brush, pz=z+Math.sin(t)*S.brush; a[i*3]=px;a[i*3+1]=hAt(px,pz)+.3;a[i*3+2]=pz; } brush.geometry.attributes.position.needsUpdate=true; brush.visible=true; }
+
+/* ================= input ================= */
+let yaw=0,pitch=-.08,curYaw=0,curPitch=-.08,orbit=.6,orbitTilt=.62,drag=null; const keys={};
+addEventListener('keydown',e=>{keys[e.code]=1}); addEventListener('keyup',e=>{keys[e.code]=0});
+const inInset=(x,y)=>{const r=insetRect();return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;};
+canvas.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY}; canvas.setPointerCapture(e.pointerId); if(S.paint&&!inInset(e.clientX,e.clientY)&&pickTerrain(e.clientX,e.clientY)) paintAt(hit.x,hit.z); });
+canvas.addEventListener('pointermove',e=>{
+  if(S.paint){ if(!inInset(e.clientX,e.clientY)&&pickTerrain(e.clientX,e.clientY)){ drawBrush(hit.x,hit.z); if(drag) paintAt(hit.x,hit.z); } return; }
+  if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; drag={x:e.clientX,y:e.clientY};
+  if(S.view==='debug'){ orbit-=dx*.005; orbitTilt=Math.min(1.35,Math.max(.25,orbitTilt+dy*.004)); }
+  else if(!S.auto){ yaw-=dx*.004; pitch=Math.min(1.2,Math.max(-1.2,pitch-dy*.004)); } });
+addEventListener('pointerup',()=>drag=null);
+
+/* ================= player ================= */
+grass.addInfluence(()=>({x:pos.x,z:pos.z,radius:1.4}));
+function updatePlayer(dt){
+  if(S.auto){ autoT+=dt; const [x,z]=autoPath(autoT),[x2,z2]=autoPath(autoT+3); pos.x=x; pos.z=z;
+    let dy=Math.atan2(-(x2-x),-(z2-z))-curYaw; dy=Math.atan2(Math.sin(dy),Math.cos(dy)); curYaw+=dy*Math.min(1,dt*1.5);
+    curPitch+=(Math.atan2(hAt(x2,z2)-hAt(x,z),60)*.8-.05-curPitch)*Math.min(1,dt); }
+  else { curYaw=yaw; curPitch=pitch; const sp=(keys.ShiftLeft||keys.ShiftRight?16:6)*dt;
+    const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0), r=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+    pos.x+=(-Math.sin(curYaw)*f+Math.cos(curYaw)*r)*sp; pos.z+=(-Math.cos(curYaw)*f-Math.sin(curYaw)*r)*sp; const lim=WORLD/2-30; pos.x=Math.max(-lim,Math.min(lim,pos.x)); pos.z=Math.max(-lim,Math.min(lim,pos.z)); }
+  pos.y=hAt(pos.x,pos.z)+S.eye; playerCam.fov=S.fov; playerCam.aspect=W/H; playerCam.updateProjectionMatrix();
+  playerCam.position.copy(pos); playerCam.rotation.set(curPitch,curYaw,0,'YXZ'); playerCam.updateMatrixWorld();
+}
+
+/* ================= debug camera ================= */
+function updateDebugCam(dt){
+  if(S.auto&&!drag) orbit+=dt*.03;
+  const tall=H>W, dist=tall?240:160, ahead=tall?30:60, h=Math.sin(orbitTilt)*dist, r=Math.cos(orbitTilt)*dist;
+  const cx=pos.x+Math.sin(curYaw)*-ahead, cz=pos.z+Math.cos(curYaw)*-ahead;
+  debugCam.position.set(cx+Math.sin(orbit)*r,hAt(cx,cz)+h,cz+Math.cos(orbit)*r); debugCam.lookAt(cx,hAt(cx,cz),cz); debugCam.updateMatrixWorld();
+  body.position.copy(pos); body.rotation.set(curPitch,curYaw,0,'YXZ'); body.scale.setScalar(1.6);
+  const L=70, th=Math.tan(THREE.MathUtils.degToRad(playerCam.fov/2)), a=W/H;
+  const c=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>new THREE.Vector3(u*th*a*L,v*th*L,-L).applyMatrix4(playerCam.matrixWorld));
+  const arr=frLines.geometry.attributes.position.array; let k=0; const put=v=>{arr[k++]=v.x;arr[k++]=v.y;arr[k++]=v.z;};
+  for(let i=0;i<4;i++){put(pos);put(c[i]);} for(let i=0;i<4;i++){put(c[i]);put(c[(i+1)%4]);} frLines.geometry.attributes.position.needsUpdate=true;
+}
+
+/* ================= render ================= */
+let W=1,H=1;
+function insetRect(){ const m=W<700, w=Math.round(m?W*.44:Math.min(W*.3,420)), h=Math.round(w*9/16); return {x:W-w-(m?8:16),y:m?84:16,w,h}; }
+function resize(){ W=innerWidth; H=innerHeight; renderer.setSize(W,H,false); const r=insetRect(); Object.assign($('inset').style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'}); }
+addEventListener('resize',resize);
+function pass(cam,debug,x,y,w,h){
+  grass.prepareRender({debug,fog:!debug}); scene.fog=debug?null:FOG;
+  sky.visible=!debug; gizmo.visible=debug; sky.position.copy(cam.position);
+  cam.aspect=w/h; cam.updateProjectionMatrix();
+  renderer.setViewport(x,y,w,h); renderer.setScissor(x,y,w,h); renderer.setScissorTest(true);
+  renderer.setClearColor(debug?0x1d2025:SKY); renderer.clear(); renderer.render(scene,cam);
+}
+function render(){ const r=insetRect(); const big=S.view==='debug'?[debugCam,true]:[playerCam,false], small=S.view==='debug'?[playerCam,false]:[debugCam,true];
+  pass(big[0],big[1],0,0,W,H); brush.visible=false; pass(small[0],small[1],r.x,H-r.y-r.h,r.w,r.h); playerCam.aspect=W/H; playerCam.updateProjectionMatrix(); }
+
+let last=performance.now(),fpsAcc=0,fpsN=0,uiT=0;
+function step(dt){
+  time+=dt; vehT+=dt;
+  const px=pos.x,pz=pos.z; updatePlayer(dt);
+  if(S.feet&&S.trail&&Math.hypot(pos.x-px,pos.z-pz)>0.001){ const fx=-Math.sin(curYaw),fz=-Math.cos(curYaw), side=Math.sin(time*7)>0?.25:-.25; grass.stampTrail(pos.x-fz*side+fx*.8,pos.z+fx*side+fz*.8,.45); }
+  grass.set({ type:S.type, density:S.dens, height:S.bh, width:S.width, stiffness:S.stiff, maxDistance:S.rad,
+    wind:{strength:S.wind,direction:S.wdir,scale:S.wscale,speed:S.wspeed}, horizonCulling:S.cull, showCulled:S.red, interaction:S.inter, trails:S.trail, trailRecovery:S.recover });
+  world.trees.visible=S.trees; world.props.visible=S.props; world.bear.visible=S.bear; world.cars.visible=S.cars; world.birds.visible=S.birds;
+  if(S.cars) updateCars(dt,vehT);
+  grass.update(dt);                                   // horizon map, grass chunks, object culling
+  if(S.birds){ birds.count=BIRDS; updateBirds(dt,time); }
+  updateLeaves(dt,time); updateDebugCam(dt); render();
+}
+function ui(fps){ const st=grass.stats, ob=st.objects; $('hud').classList.toggle('off',!S.cull); $('hOn').textContent=S.cull?'ON':'OFF'; $('hDrawn').textContent=fmt(st.drawn); $('hSkip').textContent=fmt(st.hiddenByHills);
+  const tot=Math.max(1,st.inRange); $('bD').style.width=(st.drawn/tot*100)+'%'; $('bH').style.width=(st.hiddenByHills/tot*100)+'%'; $('bF').style.width=(st.outsideView/tot*100)+'%';
+  $('sDrawn').textContent=fmt(st.drawn); $('sHor').textContent=fmt(st.hiddenByHills)+' ('+Math.round(st.hiddenByHills/tot*100)+'%)'; $('sFr').textContent=fmt(st.outsideView); $('sTot').textContent=fmt(st.inRange);
+  $('sObj').textContent=(ob.drawn+birdStat[0])+' / '+(ob.hiddenByHills+birdStat[1])+' / '+(ob.outsideView+birdStat[2]);
+  $('sMs').textContent=S.cull?st.horizonMs.toFixed(2)+' ms':'off'; $('sFps').textContent=fps?fps.toFixed(0)+' fps':(REC?'offline render':'–'); }
+function loop(now){ const dt=Math.min(.05,(now-last)/1000); last=now; step(dt); fpsAcc+=dt; fpsN++; uiT+=dt; if(uiT>.25){ui(fpsN/fpsAcc);uiT=0;fpsAcc=0;fpsN=0;} requestAnimationFrame(loop); }
+
+demoMaps(); applyPreset(0); applyMood(0); $('quality').value=S.quality; resize(); $('load').remove();
+if(W<700){ $('panel').classList.add('min'); $('fold').textContent='▴'; }
+if(REC){ carsReady.then(()=>{ window.__rec={ step:(dt,n=1)=>{for(let i=0;i<n;i++) step(dt); ui();}, S, setView, setType, applyPreset, showTab, paintAt, resetMaps:demoMaps, applyMood,
+  jump:t=>{autoT=vehT=time=t;}, pos, frame:()=>pathFrame(autoT), brushAt:(x,z)=>{drawBrush(x,z);paintAt(x,z);}, grass }; step(.016); ui(); }); }
+else requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

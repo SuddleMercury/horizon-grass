@@ -1,0 +1,14 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "Horizon Grass",
+	"Description": "Instanced grass with terrain-horizon culling: grass hidden behind hills is never drawn.",
+	"Category": "Rendering",
+	"CreatedBy": "Horizon Grass",
+	"CanContainContent": true,
+	"Installed": false,
+	"Modules": [
+		{ "Name": "HorizonGrass", "Type": "Runtime", "LoadingPhase": "Default" }
+	]
+}

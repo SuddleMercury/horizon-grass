@@ -1,0 +1,34 @@
+{
+  "name": "horizon-grass",
+  "version": "2.0.0",
+  "description": "Instanced grass for three.js with terrain-horizon culling: grass and objects behind hills are never drawn. Any terrain, wind, interaction, paintable maps.",
+  "type": "module",
+  "main": "horizon-grass.js",
+  "module": "horizon-grass.js",
+  "exports": {
+    ".": "./horizon-grass.js"
+  },
+  "files": [
+    "horizon-grass.js",
+    "README.md",
+    "llms.txt",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "three": ">=0.150.0"
+  },
+  "keywords": [
+    "three",
+    "threejs",
+    "grass",
+    "culling",
+    "terrain",
+    "webgl",
+    "foliage",
+    "instancing"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "start": "npx serve ."
+  }
+}
