@@ -2,9 +2,9 @@
 
 **Instanced grass for three.js with terrain-horizon culling.** Grass and objects hidden behind hills are skipped before they are drawn. It drops onto any terrain with one call.
 
-[![Horizon Grass in motion: click for the full 2-minute walkthrough](docs/preview.webp)](https://suddlemercury.github.io/horizon-grass/docs/walkthrough.html)
+[![Horizon Grass in motion: click for the full 2-minute walkthrough](docs/preview.webp)](docs/horizon-grass-walkthrough.mp4)
 
-▶ **[Watch the full 2-minute walkthrough](https://suddlemercury.github.io/horizon-grass/docs/walkthrough.html)** · [download the MP4](docs/horizon-grass-walkthrough.mp4) · [live demo](https://suddlemercury.github.io/horizon-grass/)
+▶ **[Watch the full 2-minute walkthrough (MP4)](docs/horizon-grass-walkthrough.mp4)** · [live demo](https://suddlemercury.github.io/horizon-grass/) (needs GitHub Pages switched on)
 
 ![Debug view: the player camera (yellow) and only the grass it can actually see](docs/debug-view.jpg)
 
